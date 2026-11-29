@@ -3,7 +3,9 @@ const express = require('express');
 const cors = require('cors');
 const argon2 = require('argon2');
 const path = require('node:path');
-const {configureSecurity, requireAuth} = require('./security.js');
+const {configureSecurity, requireAuth} = require('./utils/security.js');
+const {isValidDate} = require('./utils/validation.js');
+
 const app = express();
 const PORT = process.env.PORT || 3001;
 
@@ -111,7 +113,54 @@ app.get('/api/invoices/:id', requireAuth, (req, res) => {
 });
 
 app.post('/api/invoices', requireAuth, (req, res) => {
-    return res.status(201).json({ message: 'Invoice created successfully'});
+    try {
+        // Get valid status IDs
+        const validStatusIds = db.prepare('SELECT statusId from status_types').all().map(status => status.statusId);
+
+        const {customerName, customerEmail, invoiceDate, dueDate, invoiceAmount, invoiceStatus} = req.body || {};
+        const invoiceAmountNum = Number(invoiceAmount);
+        const invoiceStatusNum = Number(invoiceStatus);
+        const emailNormalized = customerEmail.toLowerCase();
+
+        const emailRegexPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (emailNormalized.length < 8 || emailNormalized.length > 254 || !emailRegexPattern.test(emailNormalized)) {
+            return res.status(400).json({error: 'Customer Email must be a valid email address between 8 and 254 characters.'});
+        }
+        const customerNameRegexPattern = /^[A-Za-z][A-Za-z'\- ]*[A-Za-z]$|^[A-Za-z]$/;
+        if (customerName.length < 1 || customerName.length > 50 || !customerNameRegexPattern.test(customerName)) {
+            return res.status(400).json({error: 'Customer Name must be between 1 and 50 characters.'});
+        }
+        if (invoiceDate.length == 0 || !isValidDate(invoiceDate)) {
+            return res.status(400).json({error: 'Invalid date entered for Invoice Date.'});
+        }
+        if (dueDate.length == 0 || !isValidDate(dueDate)) {
+            return res.status(400).json({error: 'Invalid date entered for Due Date.'});
+        }
+        if (!Number.isInteger(invoiceAmountNum) || invoiceAmountNum < 1) {
+            return res.status(400).json({error: 'Invoice Amount must be an decimal value greater than 0.'});
+        }
+        if (!Number.isInteger(invoiceStatusNum) || !validStatusIds.includes(invoiceStatusNum)) {
+            return res.status(400).json({error: 'Invalid invoice status.'})
+        }
+        
+        // Create invoice
+        const result = db.prepare(`
+                INSERT INTO invoices (ownerId, customerName, customerEmail, invoiceDate, dueDate, invoiceAmount, statusId)
+                VALUES (?, ?, ?, ?, ?, ?, ?)    
+        `).run(req.session.userId, customerName, customerEmail, invoiceDate, dueDate, invoiceAmountNum, invoiceStatusNum);
+
+        // Get new invoice
+        const invoice = db.prepare(`
+            SELECT i.id, i.ownerId, i.customerName, i.customerEmail, i.invoiceDate, i.dueDate, i.invoiceAmount, s.statusDescription AS invoiceStatus
+            FROM invoices i
+            INNER JOIN status_types s ON s.statusId = i.statusId
+            WHERE i.id = ?
+        `).get(result.lastInsertRowid);
+
+        return res.status(201).json(invoice);
+    } catch (error) {
+        throw error;
+    }
 });
 
 app.put('/api/invoices/:id', requireAuth, (req, res) => {
@@ -121,6 +170,17 @@ app.put('/api/invoices/:id', requireAuth, (req, res) => {
 app.delete('/api/invoices/:id', requireAuth, (req, res) => {
     return res.json({ok: true});
 });
+
+app.post('/api/file', requireAuth, (req, res) => {
+    const maxSize = 10 * 1024 * 1024;
+    if (req.file && req.file.size > 1024) {
+        return res.status(400).json({ error: 'File size must be less than 10 MB.' });
+    }
+
+    // TODO:
+    // - MAKE API CALL TO xAI AND SEND DOCUMENT TO EXTRACT DATA ELEMENTS
+    // - RETURN AS JSON OBJECT
+})
 
 app.listen(PORT, () => {
   console.log(`API running on http://localhost:${PORT}`);

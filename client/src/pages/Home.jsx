@@ -7,17 +7,18 @@ function Home() {
     const [showRegisterSuccess, setShowRegisterSuccess] = useState(false);
     const [showRegisterFail, setShowRegisterFail] = useState(false);
     const [showSignInFail, setShowSignInFail] = useState(false);
+    const [isRegistering, setIsRegistering] = useState(false);
+    const [isSigningIn, setIsSigningIn] = useState(false);
     
-    const { user, isSignedIn } = useAuth();
+    const {user, isSignedIn} = useAuth();
 
-    const DEFAULT_REGISTER_FAIL_MSG = 'Registration Failed! Please try again.';
-    const [ registerErrorMessage, setRegisterErrorMessage ] = useState(DEFAULT_REGISTER_FAIL_MSG)
+    const DEFAULT_REGISTER_FAIL_MSG = 'Registration failed! Please try again.';
+    const [registerErrorMessage, setRegisterErrorMessage] = useState(DEFAULT_REGISTER_FAIL_MSG)
 
 
     async function handleRegister(event) {
         event.preventDefault();
-        const registerButton = document.getElementById('registerButton');
-        registerButton.disabled = true;
+        setIsRegistering(true);
         const formData = new FormData(event.target);
         const userData = {
             firstName: formData.get('firstName'),
@@ -54,7 +55,7 @@ function Home() {
             showRegisterError(DEFAULT_REGISTER_FAIL_MSG);
             return;
         } finally {
-            registerButton.disabled = false;
+            setIsRegistering(false);
         }
 
         try {
@@ -62,20 +63,20 @@ function Home() {
             if (registerResponse) {
                 setShowRegisterSuccess(true);
                 setShowRegisterFail(false);
+                event.target.elements.password.value = '';
+                event.target.elements.firstName.value = '';
+                event.target.elements.lastName.value = '';
+                event.target.elements.companyName.value = '';
+                event.target.elements.email.value = '';
+                // document.getElementById('signInEmail').value = registerResponse.email; TODO: USE REFERENCE INSTEAD OF DOCUMENT.GETELEMENTBYID
             } else {
                 setShowRegisterFail(true);
             }
-            document.getElementById('password').value = '';
-            document.getElementById('firstName').value = '';
-            document.getElementById('lastName').value = '';
-            document.getElementById('companyName').value = '';
-            document.getElementById('email').value = '';
-            document.getElementById('signInEmail').value = registerResponse.email;
         } catch (error) {
             console.error('Error during registration:', error);
             setShowRegisterFail(true);
         } finally {
-            registerButton.disabled = false;
+            setIsRegistering(false);
         }
     }
 
@@ -86,8 +87,7 @@ function Home() {
 
     async function handleSignIn(event) {
         event.preventDefault();
-        const signInButton = document.getElementById('signInButton');
-        signInButton.disabled = true;
+        setIsSigningIn(true);
         const formData = new FormData(event.target);
         const data = {
             email: formData.get('signInEmail'),
@@ -105,7 +105,7 @@ function Home() {
             console.error('Error during sign-in:', error);
             setShowSignInFail(true);
         } finally {
-            signInButton.disabled = false;
+            setIsSigningIn(false);
         }
     }
 
@@ -160,7 +160,7 @@ function Home() {
                                             <input type="password" className="form-control" id="password" name="password" placeholder="Password *" required />
                                         </OverlayTrigger>
                                     </div>
-                                    <button type="submit" form="registerForm" id="registerButton" className="btn btn-primary">Register</button>
+                                    <button type="submit" form="registerForm" id="registerButton" className="btn btn-primary" disabled={isRegistering}>Register</button>
                                 </form>
                             </Card.Body>
                         </Card>
@@ -181,7 +181,7 @@ function Home() {
                                     <div className="form-field mb-3">
                                         <input type="password" className="form-control" id="signInPassword" name="signInPassword" placeholder="Password *" required />
                                     </div>
-                                    <button type="submit" form="signInForm" id="signInButton" className="btn btn-primary">Sign In</button>
+                                    <button type="submit" form="signInForm" id="signInButton" className="btn btn-primary" disabled={isSigningIn}>Sign In</button>
                                 </form>
                             </Card.Body>
                         </Card>
