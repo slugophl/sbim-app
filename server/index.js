@@ -16,6 +16,7 @@ app.use(cors({
 app.use(express.json());
 
 const db = require('./db/init.js');
+const { resourceLimits } = require('node:worker_threads');
 db.pragma('foreign_keys = ON');
 configureSecurity(app);
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
@@ -104,12 +105,32 @@ app.post('/api/signin', asyncRoute(async (req, res) => {
     }
 }));
 
-app.get('/api/invoices', requireAuth, (req, res) => {
-    return res.json([]);
+app.post('/api/logout', requireAuth, (req, res, next) => {
+    // S5: destroy session; forward an error if needed; clear sid with path '/'; return {ok:true}.
+    req.session.destroy(err => {
+        if (err) 
+            return next(err);
+
+        res.clearCookie('sid',{path:'/'});
+
+        return res.json({ok:true});
+    });
 });
 
-app.get('/api/invoices/:id', requireAuth, (req, res) => {
-    return res.json({});
+app.get('/api/invoices', requireAuth, (req, res) => {
+    try {
+        const invoices = db.prepare(`
+            SELECT i.id, i.ownerId, i.customerName, i.customerEmail, i.invoiceDate, i.dueDate, i.invoiceAmount, i.statusId, s.statusDescription AS invoiceStatus
+            FROM invoices i
+            INNER JOIN status_types s ON s.statusId = i.statusId
+            WHERE i.ownerId = ?
+            ORDER BY i.id
+        `).all(req.session.userId);
+
+        return res.json(invoices);
+    } catch (error) {
+        throw error;
+    }
 });
 
 app.post('/api/invoices', requireAuth, (req, res) => {
@@ -128,7 +149,7 @@ app.post('/api/invoices', requireAuth, (req, res) => {
         }
         const customerNameRegexPattern = /^[A-Za-z][A-Za-z'\- ]*[A-Za-z]$|^[A-Za-z]$/;
         if (customerName.length < 1 || customerName.length > 50 || !customerNameRegexPattern.test(customerName)) {
-            return res.status(400).json({error: 'Customer Name must be between 1 and 50 characters.'});
+            return res.status(400).json({error: 'Customer Name must be 1-50 characters long and can only include letters, spaces, apostrophes, and hyphens.'});
         }
         if (invoiceDate.length == 0 || !isValidDate(invoiceDate)) {
             return res.status(400).json({error: 'Invalid date entered for Invoice Date.'});
@@ -151,11 +172,11 @@ app.post('/api/invoices', requireAuth, (req, res) => {
 
         // Get new invoice
         const invoice = db.prepare(`
-            SELECT i.id, i.ownerId, i.customerName, i.customerEmail, i.invoiceDate, i.dueDate, i.invoiceAmount, s.statusDescription AS invoiceStatus
+            SELECT i.id, i.ownerId, i.customerName, i.customerEmail, i.invoiceDate, i.dueDate, i.invoiceAmount, i.statusId, s.statusDescription AS invoiceStatus
             FROM invoices i
             INNER JOIN status_types s ON s.statusId = i.statusId
-            WHERE i.id = ?
-        `).get(result.lastInsertRowid);
+            WHERE i.id = ? AND i.ownerId = ?
+        `).get(result.lastInsertRowid, req.session.userId);
 
         return res.status(201).json(invoice);
     } catch (error) {
@@ -164,11 +185,85 @@ app.post('/api/invoices', requireAuth, (req, res) => {
 });
 
 app.put('/api/invoices/:id', requireAuth, (req, res) => {
-    return res.json({});
+    try {
+        // Get valid status IDs
+        const validStatusIds = db.prepare('SELECT statusId from status_types').all().map(status => status.statusId);
+
+        const {customerName, customerEmail, invoiceDate, dueDate, invoiceAmount, invoiceStatus, id} = req.body || {};
+        const invoiceAmountNum = Number(invoiceAmount);
+        const invoiceStatusNum = Number(invoiceStatus);
+        const invoiceIdNum = Number(id);
+        const emailNormalized = customerEmail.toLowerCase();
+
+        const emailRegexPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (emailNormalized.length < 8 || emailNormalized.length > 254 || !emailRegexPattern.test(emailNormalized)) {
+            return res.status(400).json({error: 'Customer Email must be a valid email address between 8 and 254 characters.'});
+        }
+        const customerNameRegexPattern = /^[A-Za-z0-9\s'.,&()\-]+$/;
+        if (customerName.length < 1 || customerName.length > 50 || !customerNameRegexPattern.test(customerName)) {
+            return res.status(400).json({error: 'Customer Name must be between 1 and 50 characters.'});
+        }
+        if (invoiceDate.length == 0 || !isValidDate(invoiceDate)) {
+            return res.status(400).json({error: 'Invalid date entered for Invoice Date.'});
+        }
+        if (dueDate.length == 0 || !isValidDate(dueDate)) {
+            return res.status(400).json({error: 'Invalid date entered for Due Date.'});
+        }
+        if (!Number.isInteger(invoiceAmountNum) || invoiceAmountNum < 1) {
+            return res.status(400).json({error: 'Invoice Amount must be an decimal value greater than 0.'});
+        }
+        if (!Number.isInteger(invoiceStatusNum) || !validStatusIds.includes(invoiceStatusNum)) {
+            return res.status(400).json({error: 'Invalid invoice status.'});
+        }
+        if (!Number.isInteger(invoiceIdNum) || invoiceIdNum < 1) {
+            return res.status(400).json({error: 'Invalid invoice ID.'});
+        }
+        
+        // Edit invoice
+        const result = db.prepare(`
+                UPDATE invoices
+                SET customerName = ?, customerEmail = ?, invoiceDate = ?, dueDate = ?, invoiceAmount = ?, statusId = ?
+                WHERE id = ? AND ownerId = ?
+        `).run(customerName, customerEmail, invoiceDate, dueDate, invoiceAmountNum, invoiceStatusNum, invoiceIdNum, req.session.userId);
+
+        if (result.changes === 0) {
+            return res.status(404).json({error: 'Invoice not found.'});
+        }
+
+        // Get edited invoice
+        const invoice = db.prepare(`
+            SELECT i.id, i.ownerId, i.customerName, i.customerEmail, i.invoiceDate, i.dueDate, i.invoiceAmount, i.statusId, s.statusDescription AS invoiceStatus
+            FROM invoices i
+            INNER JOIN status_types s ON s.statusId = i.statusId
+            WHERE i.id = ? and i.ownerId = ?
+        `).get(invoiceIdNum, req.session.userId);
+
+        return res.json(invoice);
+    } catch (error) {
+        throw error;
+    }
 });
 
 app.delete('/api/invoices/:id', requireAuth, (req, res) => {
-    return res.json({ok: true});
+    try {
+        const invoiceId = Number(req.params.id);
+        if (!Number.isInteger(invoiceId) || invoiceId <= 0) {
+            return res.status(400).json({error: 'Invalid invoice ID.'});
+        }
+
+        const deleteResult = db.prepare(`
+            DELETE FROM invoices
+            WHERE id = ? AND ownerId = ?
+        `).run(invoiceId, req.session.userId);
+
+        if (deleteResult.changes === 0) {
+            return res.status(404).json({error: 'Invoice not found.'});
+        }
+
+        return res.json({ok: true});
+    } catch (error) {
+        throw error;
+    }
 });
 
 app.post('/api/file', requireAuth, (req, res) => {
@@ -180,7 +275,7 @@ app.post('/api/file', requireAuth, (req, res) => {
     // TODO:
     // - MAKE API CALL TO xAI AND SEND DOCUMENT TO EXTRACT DATA ELEMENTS
     // - RETURN AS JSON OBJECT
-})
+});
 
 app.listen(PORT, () => {
   console.log(`API running on http://localhost:${PORT}`);

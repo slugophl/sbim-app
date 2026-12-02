@@ -37,7 +37,7 @@ function CreateInvoice() {
             }
             const customerNameRegexPattern = /^[A-Za-z][A-Za-z'\- ]*[A-Za-z]$|^[A-Za-z]$/;
             if (invoiceData.customerName.length < 1 || invoiceData.customerName.length > 50 || !customerNameRegexPattern.test(invoiceData.customerName)) {
-                showCreateInvoiceError('Customer Name must be between 1 and 50 characters.');
+                showCreateInvoiceError('Customer Name must be 1-50 characters long and can only include letters, spaces, apostrophes, and hyphens.');
                 return;
             }
             if (invoiceData.invoiceDate.length == 0 || !isValidDate(invoiceData.invoiceDate)) {
@@ -70,9 +70,9 @@ function CreateInvoice() {
 
         try {
             // Convert invoiceAmount to cents
-            invoiceData.invoiceAmount = Math.round(invoiceData.invoiceAmount * 100);
+            //invoiceData.invoiceAmount = Math.round(invoiceData.invoiceAmount * 100);
 
-            const createInvoiceResponse = await api('http://localhost:3001/api/invoices', {method: 'POST', body: invoiceData});
+            const createInvoiceResponse = await api('http://localhost:3001/api/invoices', {method: 'POST', body: {...invoiceData, invoiceAmount: Math.round(invoiceData.invoiceAmount*100)}});
             if (createInvoiceResponse) {
                 setNewInvoiceId(createInvoiceResponse.id);
                 setShowCreateInvoiceSuccess(true);
@@ -87,7 +87,7 @@ function CreateInvoice() {
                 setShowCreateInvoiceFail(true);
             }
         } catch (error) {
-            console.error('Error creating invoice: ' + error);
+            console.error('Error creating invoice: ', error);
             setShowCreateInvoiceFail(true);
         } finally {
             setIsCreatingInvoice(false);
@@ -167,32 +167,32 @@ function CreateInvoice() {
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="customerName">Customer Name *</Form.Label>
                                     <OverlayTrigger placement='top' overlay={<Tooltip>Customer Name must be between 1 and 50 characters.</Tooltip>}>
-                                        <Form.Control type="text" id="customerName" name="customerName" required={false} />
+                                        <Form.Control type="text" id="customerName" name="customerName" required={true} />
                                     </OverlayTrigger>
                                 </div>
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="customerEmail">Customer Email *</Form.Label>
                                     <OverlayTrigger placement='top' overlay={<Tooltip>Customer Email must be a valid email address between 8 and 254 characters.</Tooltip>}>
-                                        <Form.Control type="text" id="customerEmail" name="customerEmail" required={false} />
+                                        <Form.Control type="text" id="customerEmail" name="customerEmail" required={true} />
                                     </OverlayTrigger>
                                 </div>
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="invoiceDate">Invoice Date *</Form.Label>
-                                    <Form.Control type="date" id="invoiceDate" name="invoiceDate" required={false} />
+                                    <Form.Control type="date" id="invoiceDate" name="invoiceDate" required={true} />
                                 </div>
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="dueDate">Due Date *</Form.Label>
-                                    <Form.Control type="date" id="dueDate" name="dueDate" required={false} />
+                                    <Form.Control type="date" id="dueDate" name="dueDate" required={true} />
                                 </div>
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="invoiceAmount">Invoice Amount *</Form.Label>
                                     <OverlayTrigger placement='top' overlay={<Tooltip>Invoice Amount must be a valid dollar amount greater than zero with two decimal places max.</Tooltip>}>
-                                    <Form.Control type="number" id="invoiceAmount" name="invoiceAmount" step="0.01" min="1" required={false} />
+                                    <Form.Control type="number" id="invoiceAmount" name="invoiceAmount" step="0.01" min="1" required={true} />
                                     </OverlayTrigger>
                                 </div>
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="invoiceStatus">Status *</Form.Label>
-                                    <Form.Select id="invoiceStatus" name="invoiceStatus" defaultValue="" required={false}>
+                                    <Form.Select id="invoiceStatus" name="invoiceStatus" defaultValue="" required={true}>
                                         <option value="" disabled>Choose one...</option>
                                         <option value="1">Unpaid</option>
                                         <option value="2">Paid</option>
