@@ -131,7 +131,7 @@ function CreateInvoice() {
     return (
         <Container className="py-5">
             <Row className="justify-content-center g4">
-                <Col md={5} lg={4}>
+                <Col md={5} lg={4} style={{display: 'none'}}>
                     <Card className="h-100">
                         <Card.Header>Upload</Card.Header>
                         <Card.Body>
@@ -167,7 +167,7 @@ function CreateInvoice() {
                                 <div className="form-field mb-3">
                                     <Form.Label className="fw-bold" htmlFor="customerName">Customer Name *</Form.Label>
                                     <OverlayTrigger placement='top' overlay={<Tooltip>Customer Name must be between 1 and 50 characters.</Tooltip>}>
-                                        <Form.Control type="text" id="customerName" name="customerName" required={true} />
+                                        <Form.Control type="text" id="customerName" name="customerName" required={false} />
                                     </OverlayTrigger>
                                 </div>
                                 <div className="form-field mb-3">
