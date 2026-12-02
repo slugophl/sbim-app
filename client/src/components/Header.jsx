@@ -1,12 +1,14 @@
-import heroImg from '../assets/logo-centered-cropped.svg';
+import { Form } from 'react-bootstrap';
 import { useAuth } from '../context/AuthContext';
+import logoImg from '../assets/logo-centered-cropped.svg';
+import { api } from '../utils/api';
 
 function Header() {
-    const { isSignedIn, setIsSignedIn } = useAuth();
+    const { isSignedIn } = useAuth();
 
-    async function handleLogout() {
-        await api('/api/logout/', { method: 'POST' });
-        setIsSignedIn(false);
+    async function handleLogout(event) {
+        event.preventDefault();
+        await api('http://localhost:3001/api/logout/', { method: 'POST' });
         window.location.href = '/';
     }
 
@@ -15,7 +17,7 @@ function Header() {
         <div className="container">
             <div className="d-flex flex-wrap align-items-center justify-content-center justify-content-lg-start">
                 <a href="/" className="d-flex align-items-center mb-2 mb-lg-0 text-white text-decoration-none">
-                    <img src={heroImg} alt="Logo" width="40" height="42" className="me-2" />
+                    <img src={logoImg} alt="Logo" width="40" height="42" className="me-2" />
                     <span className="fs-4">Small Business Invoice Management</span>
                 </a>
 
@@ -27,7 +29,9 @@ function Header() {
                     </ul>
                     <div className="text-end ms-3">
                         {isSignedIn && (
-                            <a href="/signin" className="btn btn-outline-light">Logout</a>
+                            <Form id="logoutForm" onSubmit={handleLogout}>
+                                <button type="submit" className="btn btn-outline-light">Logout</button>
+                            </Form>
                         )}
                     </div>
                 </div>
